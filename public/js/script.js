@@ -19,10 +19,22 @@ const courseForm = document.getElementById('kursansvarlig');
 const courseMessage = document.getElementById('course-message');
 const requestsBox = document.getElementById('requestsBox');
 const requestList = document.getElementById('requestList');
+const sessionsNavBtn = document.querySelector('nav button[data-target="sessionssection"]');
+const navBadge = document.createElement('span');
+const openCards = new Set();   // ids of cards the user has expanded
+
+let loadedOnce = false;
+let loading = false;
+let reloadQueued = false;
+let pollTimer = null;
 
 usernameInput.hidden = true;
 usernameInput.disabled = true;
 usernameInput.required = false;
+
+navBadge.className = 'nav-badge';
+navBadge.hidden = true;
+sessionsNavBtn.appendChild(navBadge);
 
 let mode = 'login';
 
@@ -75,6 +87,8 @@ authForm.addEventListener('submit', async (event) => {
 
       mainScreen.hidden = false;
       authModal.close();
+      loadSessions();
+      startPolling();
     }
   } catch (err) {
     console.error('Login error:', err);
@@ -86,6 +100,7 @@ const logoutLink = document.getElementById('logoutLink');
 if (logoutLink) {
   logoutLink.addEventListener('click', event => {
     event.preventDefault();
+    stopPolling();
     localStorage.removeItem('userId');
     localStorage.removeItem('username');
     window.location.reload();
@@ -141,7 +156,10 @@ let createdSessions = [];   // sessions made with the form (crud.js adds to this
 function fillFilter() {
   const current = sessionFilter.value;
   const codes = [...new Set(allSessions.map(s => s.emnekode))];
-  sessionFilter.length = 1;          // keep the first "Alle emner" option
+  const existing = [...sessionFilter.options].slice(1).map(o => o.value);
+  if (codes.join() === existing.join()) return;   // unchanged: leave the dropdown alone
+
+  sessionFilter.length = 1;
   codes.forEach(code => {
     const opt = document.createElement('option');
     opt.value = code;
@@ -216,7 +234,7 @@ function renderSession(s) {
 
   const more = document.createElement('div');
   more.className = 'session-more';
-  more.hidden = true;
+  more.hidden = !openCards.has(s.id);
   more.append(cell(`Rom: ${s.rom || 'ikke oppgitt'}`, `Dato: ${s.dato || ''}`));
 
   // Join area: always visible, doesn't toggle the card
@@ -252,7 +270,10 @@ function renderSession(s) {
     join.appendChild(btn);
   }
 
-  const toggle = () => { more.hidden = !more.hidden; };
+  const toggle = () => {
+    more.hidden = !more.hidden;
+    if (more.hidden) openCards.delete(s.id); else openCards.add(s.id);
+  };
   card.addEventListener('click', toggle);
   card.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target === card) toggle();
@@ -279,29 +300,44 @@ async function requestJoin(s, btn) {
 }
 
 async function loadSessions() {
-  let fetched;
+  if (loading) { reloadQueued = true; return; }   // don't drop a refresh requested mid-load
+  loading = true;
   try {
-    const res = await fetch(`/api/sessions?userId=${myId()}`);
-    if (!res.ok) throw new Error('bad response');
-    fetched = await res.json();
-  } catch {
-    fetched = MOCK_SESSIONS;
-    sessionNote.textContent = 'Viser eksempeldata (fikk ikke kontakt med serveren).';
+    let fetched;
+    try {
+      const res = await fetch(`/api/sessions?userId=${myId()}`);
+      if (!res.ok) throw new Error('bad response');
+      fetched = await res.json();
+      loadedOnce = true;
+    } catch {
+      if (loadedOnce) return;    // failed refresh: keep what is already on screen
+      fetched = MOCK_SESSIONS;
+      sessionNote.textContent = 'Viser eksempeldata (fikk ikke kontakt med serveren).';
+    }
+    allSessions = [...createdSessions, ...fetched];
+    fillFilter();
+    showSessions();
+    await loadRequests();
+  } finally {
+    loading = false;
+    if (reloadQueued) { reloadQueued = false; loadSessions(); }
   }
-  allSessions = [...createdSessions, ...fetched];
-  fillFilter();
-  showSessions();
-  loadRequests();
 }
 
 // ---------- Host: incoming join requests ----------
 
 async function loadRequests() {
-  let list = [];
+  let list;
   try {
     const res = await fetch(`/api/requests?userId=${myId()}`);
-    if (res.ok) list = await res.json();
-  } catch { /* leave the list empty */ }
+    if (!res.ok) throw new Error('bad response');
+    list = await res.json();
+  } catch {
+    return;    // keep the current box on a failed refresh
+  }
+
+  navBadge.textContent = list.length;
+  navBadge.hidden = list.length === 0;
 
   requestList.replaceChildren();
   requestsBox.hidden = list.length === 0;
@@ -348,6 +384,20 @@ async function respondToRequest(r, action, btn) {
     sessionNote.textContent = 'Kunne ikke koble opp til serveren.';
   }
   loadSessions();   // also reloads the request list
+}
+
+// ---------- Auto refresh ----------
+
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(() => {
+    if (!document.hidden) loadSessions();   // skip while the browser tab is in the background
+  }, 10000);
+}
+
+function stopPolling() {
+  clearInterval(pollTimer);
+  pollTimer = null;
 }
 
 courseForm.addEventListener('submit', async event => {
