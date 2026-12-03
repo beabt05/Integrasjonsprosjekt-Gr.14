@@ -519,3 +519,17 @@ nav button { position: relative; }
   line-height: 18px;
   text-align: center;
 }
+
+#editModal {
+  margin: auto;
+  border: none;
+  border-radius: 20px;
+  padding: 20px;
+  width: min(92vw, 400px);
+  box-shadow: 0 10px 40px rgba(20, 24, 40, 0.2);
+}
+#editModal::backdrop { background: rgba(31, 36, 48, 0.45); }
+#editForm h4 { font-size: 15px; }
+.edit-row { display: flex; gap: 8px; }
+.edit-row > * { flex: 1; min-width: 0; }
+.edit-actions { display: flex; gap: 8px; justify-content: flex-end; }

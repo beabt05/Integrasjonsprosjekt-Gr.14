@@ -55,6 +55,17 @@ const server = http.createServer((req, res) => {
   return
   }
 
+const sessionMatch = pathname.match(/^\/api\/sessions\/(\d+)$/)
+
+if (sessionMatch && req.method === 'PUT') {
+  participationController.updateSession(req, res, Number(sessionMatch[1]))
+  return
+}
+if (sessionMatch && req.method === 'DELETE') {
+  participationController.deleteSession(req, res, Number(sessionMatch[1]))
+  return
+}
+
   if (req.method === 'POST' && req.url === '/api/sessions') {
     sessionsController.createSessions(req,res)
   return

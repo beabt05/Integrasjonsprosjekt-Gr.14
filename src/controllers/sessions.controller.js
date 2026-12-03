@@ -4,7 +4,7 @@ function getSessions(req, res) {
   const userId = Number(new URL(req.url, 'http://localhost').searchParams.get('userId')) || 0
 
   database.query(
-    `SELECT s.id, s.tittel, s.opprettet_av, TIMESTAMP(s.dato, s.sluttid) < NOW() AS avsluttet, e.emnekode, st.brukernavn AS host,
+    `SELECT s.id, s.tittel, s.opprettet_av, s.bygning AS bygningRaw, s.rom AS romRaw, TIMESTAMP(s.dato, s.sluttid) < NOW() AS avsluttet, e.emnekode, st.brukernavn AS host,
             CONCAT_WS(' ', s.bygning, s.rom) AS rom,
             DATE_FORMAT(s.dato, '%Y-%m-%d') AS dato,
             TIME_FORMAT(s.starttid, '%H:%i') AS starttid,

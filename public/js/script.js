@@ -236,6 +236,24 @@ function renderSession(s) {
   more.className = 'session-more';
   more.hidden = !openCards.has(s.id);
   more.append(cell(`Rom: ${s.rom || 'ikke oppgitt'}`, `Dato: ${s.dato || ''}`));
+    // Host-only buttons (visible when the card is expanded)
+  if (s.opprettet_av === myId()) {
+    const actions = document.createElement('div');
+    actions.className = 'session-actions';
+    [['Rediger', 'edit'], ['Slett', 'remove']].forEach(([title, kind]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = kind;
+      b.textContent = title;
+      b.addEventListener('click', e => {
+        e.stopPropagation();    // don't toggle the card
+        if (kind === 'edit') openEdit(s);
+        else deleteSessionById(s);
+      });
+      actions.appendChild(b);
+    });
+    more.appendChild(actions);
+  }
 
   // Join area: always visible, doesn't toggle the card
   const join = document.createElement('div');
@@ -384,6 +402,73 @@ async function respondToRequest(r, action, btn) {
     sessionNote.textContent = 'Kunne ikke koble opp til serveren.';
   }
   loadSessions();   // also reloads the request list
+}
+
+// ---------- Host: edit and delete ----------
+
+const editModal = document.getElementById('editModal');
+const editForm = document.getElementById('editForm');
+const editMessage = document.getElementById('editMessage');
+let editingId = null;
+
+function openEdit(s) {
+  editingId = s.id;
+  const f = editForm.elements;
+
+  // course dropdown: copy the options from the create form (skip its placeholder)
+  f.emnekode.replaceChildren(
+    ...[...courseSelect.options].slice(1).map(o => new Option(o.textContent, o.value))
+  );
+  f.emnekode.value = s.emnekode;
+  f.tittel.value = s.tittel;
+  f.dato.value = s.dato;
+  f.starttid.value = s.starttid;
+  f.sluttid.value = s.sluttid;
+  f.maks_deltakere.value = s.maks_deltakere;
+  f.bygning.value = s.bygningRaw || '';
+  f.rom.value = s.romRaw || '';
+
+  editMessage.textContent = '';
+  editModal.showModal();
+}
+
+editForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(editForm));
+  data.userId = myId();
+  data.maks_deltakere = Number(data.maks_deltakere);
+
+  try {
+    const res = await fetch(`/api/sessions/${editingId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    const result = await res.json();
+    if (res.ok) {
+      editModal.close();
+      sessionNote.textContent = result.message;
+      loadSessions();
+    } else {
+      editMessage.textContent = result.message;   // e.g. "færre plasser enn godkjente"
+    }
+  } catch {
+    editMessage.textContent = 'Kunne ikke koble opp til serveren.';
+  }
+});
+
+document.getElementById('editCancel').addEventListener('click', () => editModal.close());
+
+async function deleteSessionById(s) {
+  if (!confirm(`Slette «${s.tittel}»? Deltakere og forespørsler fjernes også.`)) return;
+  try {
+    const res = await fetch(`/api/sessions/${s.id}?userId=${myId()}`, { method: 'DELETE' });
+    const result = await res.json();
+    sessionNote.textContent = result.message;
+  } catch {
+    sessionNote.textContent = 'Kunne ikke koble opp til serveren.';
+  }
+  loadSessions();
 }
 
 // ---------- Auto refresh ----------

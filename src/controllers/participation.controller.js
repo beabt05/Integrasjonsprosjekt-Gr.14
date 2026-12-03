@@ -148,4 +148,84 @@ async function respondToRequest(req, res) {
   }
 }
 
-module.exports = { joinSession, getRequests, respondToRequest }
+const text = v => (typeof v === 'string' ? v.trim() : '')
+
+// PUT /api/sessions/:id   body: { userId, tittel, emnekode, dato, starttid, sluttid, bygning, rom, maks_deltakere }
+async function updateSession(req, res, sessionId) {
+  try {
+    const data = await readJson(req)
+    const userId = Number(data?.userId)
+    const tittel = text(data?.tittel)
+    const emnekode = text(data?.emnekode)
+    const dato = text(data?.dato)
+    const starttid = text(data?.starttid)
+    const sluttid = text(data?.sluttid)
+    const bygning = text(data?.bygning)
+    const rom = text(data?.rom)
+    const maks = Number(data?.maks_deltakere)
+
+    if (!isId(userId) || !tittel || tittel.length > 100 || !emnekode || !dato ||
+        !starttid || !sluttid || !Number.isInteger(maks) || maks < 1) {
+      return send(res, 400, { message: 'Fyll ut tittel, emne, dato, tider og antall plasser.' })
+    }
+    if (sluttid <= starttid) {
+      return send(res, 400, { message: 'Sluttid må være etter starttid.' })
+    }
+    if (bygning.length > 10 || rom.length > 10) {
+      return send(res, 400, { message: 'Bygning og rom kan være maks 10 tegn.' })
+    }
+
+    const rows = await query(
+      `SELECT opprettet_av,
+              (SELECT COUNT(*) FROM deltakere
+                WHERE okt_id = ? AND status = 'godkjent') AS antall
+       FROM studieokter WHERE id = ?`,
+      [sessionId, sessionId]
+    )
+    if (rows.length === 0) return send(res, 404, { message: 'Fant ikke økten.' })
+    if (rows[0].opprettet_av !== userId) {
+      return send(res, 403, { message: 'Bare verten kan redigere økten.' })
+    }
+    if (maks < rows[0].antall) {
+      return send(res, 409, {
+        message: `Du kan ikke sette færre plasser enn antall godkjente deltakere (${rows[0].antall}).`
+      })
+    }
+
+    const courses = await query('SELECT id FROM emner WHERE emnekode = ?', [emnekode])
+    if (courses.length === 0) return send(res, 400, { message: 'Ukjent emnekode.' })
+
+    await query(
+      `UPDATE studieokter
+       SET emne_id = ?, tittel = ?, bygning = ?, rom = ?, maks_deltakere = ?,
+           dato = ?, starttid = ?, sluttid = ?
+       WHERE id = ? AND opprettet_av = ?`,
+      [courses[0].id, tittel, bygning, rom, maks, dato, starttid, sluttid, sessionId, userId]
+    )
+    return send(res, 200, { message: 'Økten er oppdatert.' })
+  } catch (err) {
+    return fail(res, err)
+  }
+}
+
+// DELETE /api/sessions/:id?userId=4
+async function deleteSession(req, res, sessionId) {
+  try {
+    const userId = Number(new URL(req.url, 'http://localhost').searchParams.get('userId'))
+    if (!isId(userId)) return send(res, 400, { message: 'Ugyldig bruker.' })
+
+    const rows = await query('SELECT opprettet_av FROM studieokter WHERE id = ?', [sessionId])
+    if (rows.length === 0) return send(res, 404, { message: 'Fant ikke økten.' })
+    if (rows[0].opprettet_av !== userId) {
+      return send(res, 403, { message: 'Bare verten kan slette økten.' })
+    }
+
+    // deltakere rows go too, because of ON DELETE CASCADE in the schema
+    await query('DELETE FROM studieokter WHERE id = ? AND opprettet_av = ?', [sessionId, userId])
+    return send(res, 200, { message: 'Økten er slettet.' })
+  } catch (err) {
+    return fail(res, err)
+  }
+}
+
+module.exports = { joinSession, getRequests, respondToRequest, updateSession, deleteSession }
