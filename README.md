@@ -1,4 +1,5 @@
-# Study Buddy
+[PROG2052 Integrasjonsprosjekt  Prosjektstatusrapport Gruppe 14.pdf](https://github.com/user-attachments/files/33578716/PROG2052.Integrasjonsprosjekt.Prosjektstatusrapport.Gruppe.14.pdf)
+# STUDY BUDDY
 
 Study Buddy is a student study-group app for NTNU Gjøvik. Students can browse courses and scheduled study sessions, and create a session with a course, time, location, and participant limit. The interface also includes account registration and login, plus an admin form for adding courses.
 
