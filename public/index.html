@@ -62,7 +62,32 @@ provide the shared Codespaces configuration.
     <!--<p class="para">This site is built entirely on Node.js and Node.js backend.
         Node is a JavaScript platform typically used to run JavaScript on servers.<p>
         -->
-
+<dialog id="editModal">
+  <form id="editForm">
+    <h4>Rediger studieøkt</h4>
+    <input name="tittel" type="text" placeholder="Tittel" maxlength="100" required>
+    <select name="emnekode" required></select>
+    <input name="dato" type="date" required>
+    <div class="edit-row">
+      <input name="starttid" type="time" required>
+      <input name="sluttid" type="time" required>
+      <input name="maks_deltakere" type="number" min="1" required>
+    </div>
+    <div class="edit-row">
+      <select name="bygning">
+        <option value="">Bygning</option>
+        <option>A</option><option>G</option><option>K</option>
+        <option>H</option><option>S</option><option>B</option><option>T</option>
+      </select>
+      <input name="rom" type="text" maxlength="10" placeholder="Rom">
+    </div>
+    <p id="editMessage" role="status"></p>
+    <div class="edit-actions">
+      <button type="button" id="editCancel" class="join-btn secondary">Avbryt</button>
+      <button type="submit" class="join-btn">Lagre</button>
+    </div>
+  </form>
+</dialog>
 <main id="mainScreen" hidden>
 <div class="container" id="appFrame">
 
@@ -92,6 +117,10 @@ provide the shared Codespaces configuration.
   </select>
 
   <p id="sessionNote" role="status"></p>
+  <div id="requestsBox" hidden>
+    <h4>Forespørsler til dine økter</h4>
+    <div id="requestList"></div>
+  </div>
   <div id="sessionList"></div>
 
   <button type="button" id="newSessionBtn">+ New Session</button>
